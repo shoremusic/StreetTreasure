@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMap } from "@/lib/mapProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, MapPin, Settings } from "lucide-react";
+import { Search, MapPin } from "lucide-react";
 import { PostWithDetails } from "@shared/schema";
 import { cn } from "@/lib/utils";
 import { Loader } from "@googlemaps/js-api-loader";
@@ -21,56 +21,67 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
   const mapRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [markers, setMarkers] = useState<google.maps.Marker[]>([]);
-  const [searchBox, setSearchBox] = useState<google.maps.places.SearchBox | null>(null);
+  const [autocomplete, setAutocomplete] = useState<google.maps.places.Autocomplete | null>(null);
 
   useEffect(() => {
     const initMap = async () => {
+      const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+      if (!apiKey) {
+        console.error("Google Maps API key is missing");
+        return;
+      }
+
       const loader = new Loader({
-        apiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+        apiKey,
         version: "weekly",
         libraries: ["places"]
       });
 
-      const google = await loader.load();
-      
-      if (mapRef.current) {
-        const initialLocation = currentLocation || { lat: -37.8136, lng: 144.9631 };
-        const newMap = new google.maps.Map(mapRef.current, {
-          center: initialLocation,
-          zoom: 12,
-          styles: [
-            {
-              featureType: "poi",
-              elementType: "labels",
-              stylers: [{ visibility: "off" }]
-            }
-          ]
-        });
+      try {
+        const google = await loader.load();
+        
+        if (mapRef.current) {
+          const initialLocation = currentLocation 
+            ? { lat: currentLocation.latitude, lng: currentLocation.longitude }
+            : { lat: -37.8136, lng: 144.9631 };
 
-        setMap(newMap);
-
-        // Initialize SearchBox
-        const input = document.getElementById("map-search") as HTMLInputElement;
-        const searchBox = new google.maps.places.SearchBox(input);
-        setSearchBox(searchBox);
-
-        // Bias SearchBox results towards current map viewport
-        newMap.addListener("bounds_changed", () => {
-          searchBox.setBounds(newMap.getBounds() as google.maps.LatLngBounds);
-        });
-
-        // Listen for search results
-        searchBox.addListener("places_changed", () => {
-          const places = searchBox.getPlaces();
-          if (!places || places.length === 0) return;
-
-          const bounds = new google.maps.LatLngBounds();
-          places.forEach(place => {
-            if (!place.geometry || !place.geometry.location) return;
-            bounds.extend(place.geometry.location);
+          const newMap = new google.maps.Map(mapRef.current, {
+            center: initialLocation,
+            zoom: 12,
+            styles: [
+              {
+                featureType: "poi",
+                elementType: "labels",
+                stylers: [{ visibility: "off" }]
+              }
+            ]
           });
-          newMap.fitBounds(bounds);
-        });
+
+          setMap(newMap);
+
+          // Initialize Autocomplete
+          const input = document.getElementById("map-search") as HTMLInputElement;
+          const autocomplete = new google.maps.places.Autocomplete(input, {
+            fields: ["geometry", "name"],
+          });
+
+          autocomplete.bindTo("bounds", newMap);
+          setAutocomplete(autocomplete);
+
+          autocomplete.addListener("place_changed", () => {
+            const place = autocomplete.getPlace();
+            if (!place.geometry || !place.geometry.location) return;
+
+            if (place.geometry.viewport) {
+              newMap.fitBounds(place.geometry.viewport);
+            } else {
+              newMap.setCenter(place.geometry.location);
+              newMap.setZoom(17);
+            }
+          });
+        }
+      } catch (error) {
+        console.error("Error loading Google Maps:", error);
       }
     };
 
@@ -85,12 +96,10 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
   useEffect(() => {
     if (!map) return;
 
-    // Clear existing markers
     markers.forEach(marker => marker.setMap(null));
     const newMarkers: google.maps.Marker[] = [];
 
     posts.forEach(post => {
-      // In real implementation, use post.latitude and post.longitude
       const position = {
         lat: currentLocation?.latitude || -37.8136 + (Math.random() * 0.1 - 0.05),
         lng: currentLocation?.longitude || 144.9631 + (Math.random() * 0.1 - 0.05)
@@ -135,9 +144,6 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-          <Button variant="ghost" size="icon">
-            <Settings className="h-5 w-5 text-muted-foreground" />
-          </Button>
         </div>
       </div>
       
