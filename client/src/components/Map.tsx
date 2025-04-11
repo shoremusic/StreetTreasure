@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 import { useMap } from "@/lib/mapProvider";
 import { Button } from "@/components/ui/button";
@@ -5,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Search, MapPin, Settings } from "lucide-react";
 import { PostWithDetails } from "@shared/schema";
 import { cn } from "@/lib/utils";
+import { Loader } from "@googlemaps/js-api-loader";
 
 type MapProps = {
   posts: PostWithDetails[];
@@ -17,80 +19,116 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
   const { currentLocation, getLocation } = useMap();
   const [searchQuery, setSearchQuery] = useState("");
   const mapRef = useRef<HTMLDivElement>(null);
-
-  // In a real implementation, we would use a mapping library like Leaflet or Google Maps
-  // For this demo, we'll use a placeholder with simulated pins
+  const [map, setMap] = useState<google.maps.Map | null>(null);
+  const [markers, setMarkers] = useState<google.maps.Marker[]>([]);
+  const [searchBox, setSearchBox] = useState<google.maps.places.SearchBox | null>(null);
 
   useEffect(() => {
-    // Initialize map when component mounts
-    // This would be where we'd initialize Leaflet/Google Maps in a real implementation
+    const initMap = async () => {
+      const loader = new Loader({
+        apiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+        version: "weekly",
+        libraries: ["places"]
+      });
+
+      const google = await loader.load();
+      
+      if (mapRef.current) {
+        const initialLocation = currentLocation || { lat: -37.8136, lng: 144.9631 };
+        const newMap = new google.maps.Map(mapRef.current, {
+          center: initialLocation,
+          zoom: 12,
+          styles: [
+            {
+              featureType: "poi",
+              elementType: "labels",
+              stylers: [{ visibility: "off" }]
+            }
+          ]
+        });
+
+        setMap(newMap);
+
+        // Initialize SearchBox
+        const input = document.getElementById("map-search") as HTMLInputElement;
+        const searchBox = new google.maps.places.SearchBox(input);
+        setSearchBox(searchBox);
+
+        // Bias SearchBox results towards current map viewport
+        newMap.addListener("bounds_changed", () => {
+          searchBox.setBounds(newMap.getBounds() as google.maps.LatLngBounds);
+        });
+
+        // Listen for search results
+        searchBox.addListener("places_changed", () => {
+          const places = searchBox.getPlaces();
+          if (!places || places.length === 0) return;
+
+          const bounds = new google.maps.LatLngBounds();
+          places.forEach(place => {
+            if (!place.geometry || !place.geometry.location) return;
+            bounds.extend(place.geometry.location);
+          });
+          newMap.fitBounds(bounds);
+        });
+      }
+    };
+
+    initMap();
+
+    return () => {
+      markers.forEach(marker => marker.setMap(null));
+    };
   }, []);
 
-  // Function to handle map recentering to current location
-  const handleRecenterMap = () => {
-    getLocation();
-    // In a real implementation, this would pan the map to the user's location
-  };
+  // Update markers when posts change
+  useEffect(() => {
+    if (!map) return;
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "available":
-        return "bg-primary";
-      case "partial":
-        return "bg-accent";
-      case "taken":
-        return "bg-destructive";
-      default:
-        return "bg-muted";
+    // Clear existing markers
+    markers.forEach(marker => marker.setMap(null));
+    const newMarkers: google.maps.Marker[] = [];
+
+    posts.forEach(post => {
+      // In real implementation, use post.latitude and post.longitude
+      const position = {
+        lat: currentLocation?.latitude || -37.8136 + (Math.random() * 0.1 - 0.05),
+        lng: currentLocation?.longitude || 144.9631 + (Math.random() * 0.1 - 0.05)
+      };
+
+      const marker = new google.maps.Marker({
+        position,
+        map,
+        title: post.title,
+        animation: selectedPostId === post.id ? google.maps.Animation.BOUNCE : undefined
+      });
+
+      marker.addListener("click", () => onSelectPost(post.id));
+      newMarkers.push(marker);
+    });
+
+    setMarkers(newMarkers);
+  }, [posts, map, selectedPostId]);
+
+  const handleRecenterMap = async () => {
+    if (!map) return;
+    await getLocation();
+    if (currentLocation) {
+      map.panTo({ lat: currentLocation.latitude, lng: currentLocation.longitude });
+      map.setZoom(14);
     }
   };
 
   return (
     <div className="map-container relative w-full bg-neutral-200">
-      {/* Map container - in a real implementation, this would be the Leaflet/Google Maps container */}
-      <div ref={mapRef} className="h-full w-full relative">
-        {isLoading ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-neutral-100">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-          </div>
-        ) : (
-          // Placeholder map image
-          <div className="h-full w-full bg-neutral-200 flex items-center justify-center">
-            {/* This would be replaced with an actual map in a real implementation */}
-            <div className="absolute inset-0 bg-neutral-200"></div>
-            
-            {/* Simulated map pins */}
-            {posts.map((post) => (
-              <div 
-                key={post.id}
-                className={cn(
-                  "absolute cursor-pointer transform -translate-x-1/2 -translate-y-1/2 transition-all duration-200 z-10",
-                  selectedPostId === post.id && "scale-125 z-20"
-                )}
-                style={{
-                  top: `${30 + Math.random() * 40}%`,
-                  left: `${20 + Math.random() * 60}%`,
-                }}
-                onClick={() => onSelectPost(post.id)}
-              >
-                <div className={cn(
-                  "text-white rounded-full p-1 shadow-lg",
-                  getStatusColor(post.status),
-                  selectedPostId === post.id && "animate-pulse"
-                )}>
-                  <MapPin size={20} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <div ref={mapRef} className="h-full w-full relative" />
       
       {/* Search bar */}
       <div className="absolute top-4 left-0 right-0 mx-4">
         <div className="bg-white rounded-lg shadow-lg flex items-center p-2">
           <Search className="text-muted-foreground ml-2 h-5 w-5" />
           <Input
+            id="map-search"
             type="text"
             placeholder="Search for locations"
             className="p-2 w-full border-none shadow-none"
