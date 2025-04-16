@@ -53,13 +53,16 @@ app.use((req, res, next) => {
   if (app.get("env") === "development") {
     await setupVite(app, server);
   } else {
-    serveStatic(app);
+    app.use(express.static(path.join(import.meta.dirname, '..', 'dist', 'public')));
+    
+    // Catch-all route for client-side routing
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(import.meta.dirname, '..', 'dist', 'public', 'index.html'));
+    });
   }
 
-  // ALWAYS serve the app on port 5000
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = 5000;
+  // Use PORT from env or fallback to 5000
+  const port = process.env.PORT || 5000;
   server.listen({
     port,
     host: "0.0.0.0",
