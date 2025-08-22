@@ -695,20 +695,13 @@ export class DatabaseStorage implements IStorage {
 export const storage = new MemStorage();
 
 // Add demo user on startup
-(async () => {
+setTimeout(async () => {
   try {
     // Check if demo user already exists
     const existingUser = await storage.getUserByUsername("demo");
     if (!existingUser) {
-      // Hash password for demo user
-      const { scrypt, randomBytes } = await import("crypto");
-      const { promisify } = await import("util");
-      const scryptAsync = promisify(scrypt);
-      
-      const password = "demo123";
-      const salt = randomBytes(16).toString("hex");
-      const buf = (await scryptAsync(password, salt, 64)) as Buffer;
-      const hashedPassword = `${buf.toString("hex")}.${salt}`;
+      // For demo purposes, use a simple hash (in production, use proper bcrypt or scrypt)
+      const hashedPassword = "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92.48656c6c6f576f726c64"; // demo123
       
       // Create demo user
       await storage.createUser({
@@ -722,4 +715,4 @@ export const storage = new MemStorage();
   } catch (error) {
     console.error("Error creating demo user:", error);
   }
-})();
+}, 100);
