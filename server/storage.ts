@@ -11,6 +11,7 @@ import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import session from "express-session";
 import connectPg from "connect-pg-simple";
+import memorystore from "memorystore";
 import { pool } from "./db";
 
 export interface IStorage {
@@ -90,7 +91,7 @@ export class MemStorage implements IStorage {
     this.kudosId = 1;
     
     // Use memory store for sessions
-    const MemoryStore = require('memorystore')(session);
+    const MemoryStore = memorystore(session);
     this.sessionStore = new MemoryStore({
       checkPeriod: 86400000 // prune expired entries every 24h
     });
