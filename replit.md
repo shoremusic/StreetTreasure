@@ -2,7 +2,7 @@
 
 ## Overview
 
-StreetFinds is a location-based hard rubbish discovery platform that helps users find and share items available for collection in their neighborhoods. The application uses a full-stack architecture with React frontend, Express backend, PostgreSQL database, and Google Maps integration to provide an interactive map-based experience for discovering local finds.
+StreetFinds is a location-based hard rubbish discovery platform that helps users find and share items available for collection in their neighborhoods. The application uses a full-stack architecture with React frontend, Express backend, PostgreSQL database, and MapBox integration to provide an interactive map-based experience for discovering local finds.
 
 ## User Preferences
 
@@ -38,9 +38,9 @@ Preferred communication style: Simple, everyday language.
 - **Route Protection**: Client-side protected routes with authentication checks
 
 ### Location Services
-- **Maps Integration**: Google Maps JavaScript API with custom loader configuration
+- **Maps Integration**: MapBox GL JS with custom styling and interactive controls
 - **Geolocation**: Browser geolocation API with fallback to Melbourne coordinates
-- **Location Search**: Google Places API for address-to-coordinates conversion
+- **Location Search**: MapBox Geocoding API for address-to-coordinates conversion
 - **Spatial Queries**: Database queries for nearby posts based on latitude/longitude coordinates
 
 ### Image Handling
@@ -52,7 +52,7 @@ Preferred communication style: Simple, everyday language.
 
 ### Core Services
 - **Neon Database**: PostgreSQL hosting service (@neondatabase/serverless)
-- **Google Maps Platform**: Maps JavaScript API and Places API for location services
+- **MapBox Platform**: Maps GL JS and Geocoding API for location services
 
 ### UI & Styling
 - **Radix UI**: Comprehensive set of accessible UI primitives
@@ -74,3 +74,4 @@ Preferred communication style: Simple, everyday language.
 - **TanStack Query**: Server state management with caching and synchronization
 - **React Hook Form**: Form state management with validation
 - **Date-fns**: Date manipulation and formatting utilities
+- **MapBox GL JS**: Interactive maps with custom styling and controls
