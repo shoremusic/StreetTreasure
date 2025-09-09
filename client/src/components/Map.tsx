@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Search, MapPin } from "lucide-react";
 import { PostWithDetails } from "@shared/schema";
 import { cn } from "@/lib/utils";
-import { Loader } from "@googlemaps/js-api-loader";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
 
 type MapProps = {
   posts: PostWithDetails[];
@@ -16,79 +17,52 @@ type MapProps = {
 };
 
 export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: MapProps) {
-  const { currentLocation, getLocation } = useMap();
+  const { currentLocation, getLocation, searchLocation } = useMap();
   const [searchQuery, setSearchQuery] = useState("");
   const mapRef = useRef<HTMLDivElement>(null);
-  const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [markers, setMarkers] = useState<google.maps.Marker[]>([]);
-  const [autocomplete, setAutocomplete] = useState<google.maps.places.Autocomplete | null>(null);
+  const [map, setMap] = useState<mapboxgl.Map | null>(null);
+  const [markers, setMarkers] = useState<mapboxgl.Marker[]>([]);
 
   useEffect(() => {
     const initMap = async () => {
-      const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+      const apiKey = import.meta.env.VITE_MAPBOX_PUBLIC_API_KEY;
       if (!apiKey) {
-        console.error("Google Maps API key is missing");
+        console.error("MapBox API key is missing");
         return;
       }
 
-      const loader = new Loader({
-        apiKey,
-        version: "weekly",
-        libraries: ["places"]
-      });
+      mapboxgl.accessToken = apiKey;
 
       try {
-        const google = await loader.load();
-        
         if (mapRef.current) {
-          const initialLocation = currentLocation 
-            ? { lat: currentLocation.latitude, lng: currentLocation.longitude }
-            : { lat: -37.8136, lng: 144.9631 };
+          const initialLocation: [number, number] = currentLocation 
+            ? [currentLocation.longitude, currentLocation.latitude]
+            : [144.9631, -37.8136]; // Melbourne coordinates (lng, lat)
 
-          const newMap = new google.maps.Map(mapRef.current, {
+          const newMap = new mapboxgl.Map({
+            container: mapRef.current,
+            style: 'mapbox://styles/mapbox/streets-v12',
             center: initialLocation,
-            zoom: 12,
-            styles: [
-              {
-                featureType: "poi",
-                elementType: "labels",
-                stylers: [{ visibility: "off" }]
-              }
-            ]
+            zoom: 12
           });
 
+          // Add navigation controls
+          newMap.addControl(new mapboxgl.NavigationControl(), 'top-right');
+          
           setMap(newMap);
-
-          // Initialize Autocomplete
-          const input = document.getElementById("map-search") as HTMLInputElement;
-          const autocomplete = new google.maps.places.Autocomplete(input, {
-            fields: ["geometry", "name"],
-          });
-
-          autocomplete.bindTo("bounds", newMap);
-          setAutocomplete(autocomplete);
-
-          autocomplete.addListener("place_changed", () => {
-            const place = autocomplete.getPlace();
-            if (!place.geometry || !place.geometry.location) return;
-
-            if (place.geometry.viewport) {
-              newMap.fitBounds(place.geometry.viewport);
-            } else {
-              newMap.setCenter(place.geometry.location);
-              newMap.setZoom(17);
-            }
-          });
         }
       } catch (error) {
-        console.error("Error loading Google Maps:", error);
+        console.error("Error loading MapBox:", error);
       }
     };
 
     initMap();
 
     return () => {
-      markers.forEach(marker => marker.setMap(null));
+      markers.forEach(marker => marker.remove());
+      if (map) {
+        map.remove();
+      }
     };
   }, []);
 
@@ -96,35 +70,67 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
   useEffect(() => {
     if (!map) return;
 
-    markers.forEach(marker => marker.setMap(null));
-    const newMarkers: google.maps.Marker[] = [];
+    markers.forEach(marker => marker.remove());
+    const newMarkers: mapboxgl.Marker[] = [];
 
     posts.forEach(post => {
-      const position = {
-        lat: currentLocation?.latitude || -37.8136 + (Math.random() * 0.1 - 0.05),
-        lng: currentLocation?.longitude || 144.9631 + (Math.random() * 0.1 - 0.05)
-      };
+      const position: [number, number] = [
+        currentLocation?.longitude || 144.9631 + (Math.random() * 0.1 - 0.05),
+        currentLocation?.latitude || -37.8136 + (Math.random() * 0.1 - 0.05)
+      ];
 
-      const marker = new google.maps.Marker({
-        position,
-        map,
-        title: post.title,
-        animation: selectedPostId === post.id ? google.maps.Animation.BOUNCE : undefined
-      });
+      // Create marker element
+      const markerElement = document.createElement('div');
+      markerElement.className = `marker ${selectedPostId === post.id ? 'selected' : ''}`;
+      markerElement.style.width = '20px';
+      markerElement.style.height = '20px';
+      markerElement.style.borderRadius = '50%';
+      markerElement.style.backgroundColor = selectedPostId === post.id ? '#ef4444' : '#3b82f6';
+      markerElement.style.border = '2px solid white';
+      markerElement.style.cursor = 'pointer';
+      markerElement.style.boxShadow = '0 2px 4px rgba(0,0,0,0.3)';
+      
+      const marker = new mapboxgl.Marker(markerElement)
+        .setLngLat(position)
+        .addTo(map);
 
-      marker.addListener("click", () => onSelectPost(post.id));
+      // Add click event
+      markerElement.addEventListener('click', () => onSelectPost(post.id));
+      
+      // Add popup with post title
+      const popup = new mapboxgl.Popup({ offset: 25 })
+        .setHTML(`<div style="padding: 8px; font-weight: 500;">${post.description || 'Hard rubbish find'}</div>`);
+      
+      marker.setPopup(popup);
       newMarkers.push(marker);
     });
 
     setMarkers(newMarkers);
-  }, [posts, map, selectedPostId]);
+  }, [posts, map, selectedPostId, currentLocation, onSelectPost]);
 
   const handleRecenterMap = async () => {
     if (!map) return;
     await getLocation();
     if (currentLocation) {
-      map.panTo({ lat: currentLocation.latitude, lng: currentLocation.longitude });
-      map.setZoom(14);
+      map.flyTo({ 
+        center: [currentLocation.longitude, currentLocation.latitude], 
+        zoom: 14,
+        duration: 1000
+      });
+    }
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchQuery.trim() || !map) return;
+    
+    const coordinates = await searchLocation(searchQuery);
+    if (coordinates) {
+      map.flyTo({ 
+        center: [coordinates.longitude, coordinates.latitude], 
+        zoom: 15,
+        duration: 1000
+      });
     }
   };
 
@@ -134,7 +140,7 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
       
       {/* Search bar */}
       <div className="absolute top-4 left-0 right-0 mx-4">
-        <div className="bg-white rounded-lg shadow-lg flex items-center p-2">
+        <form onSubmit={handleSearch} className="bg-white rounded-lg shadow-lg flex items-center p-2">
           <Search className="text-muted-foreground ml-2 h-5 w-5" />
           <Input
             id="map-search"
@@ -144,7 +150,10 @@ export default function Map({ posts, isLoading, selectedPostId, onSelectPost }: 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-        </div>
+          <Button type="submit" variant="ghost" size="sm" className="ml-2">
+            <Search className="h-4 w-4" />
+          </Button>
+        </form>
       </div>
       
       {/* Current location button */}
