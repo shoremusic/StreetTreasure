@@ -74,20 +74,48 @@ export const MapProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  // In a real app, this would use a geocoding API like Google Maps or Mapbox
   const searchLocation = async (query: string): Promise<Coordinates | null> => {
-    // Mock implementation - in real app would call geocoding API
     if (!query.trim()) return null;
     
-    // For demo purposes, return slightly modified current location
-    if (currentLocation) {
-      return {
-        latitude: currentLocation.latitude + (Math.random() * 0.01 - 0.005),
-        longitude: currentLocation.longitude + (Math.random() * 0.01 - 0.005),
-      };
+    const apiKey = import.meta.env.VITE_MAPBOX_PUBLIC_API_KEY;
+    if (!apiKey) {
+      console.error("MapBox API key is missing");
+      return null;
     }
     
-    return defaultCoordinates;
+    try {
+      const encodedQuery = encodeURIComponent(query);
+      const response = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodedQuery}.json?access_token=${apiKey}&limit=1`
+      );
+      
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      if (data.features && data.features.length > 0) {
+        const [longitude, latitude] = data.features[0].center;
+        return { latitude, longitude };
+      }
+      
+      toast({
+        title: "Location not found",
+        description: `Could not find location for "${query}".`,
+        variant: "destructive",
+      });
+      
+      return null;
+    } catch (error) {
+      console.error("Error searching location:", error);
+      toast({
+        title: "Search failed",
+        description: "Unable to search for the location. Please try again.",
+        variant: "destructive",
+      });
+      return null;
+    }
   };
 
   return (
